@@ -49,8 +49,9 @@ export async function POST(request: Request) {
     const fileBuffer = await file.arrayBuffer();
 
     try {
-      const data = await put(`${safeName}`, fileBuffer, {
+      const data = await put(safeName, fileBuffer, {
         access: "public",
+        addRandomSuffix: true,
       });
 
       return NextResponse.json(data);
