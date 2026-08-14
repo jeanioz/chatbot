@@ -5,6 +5,7 @@ import { useSWRConfig } from "swr";
 import { useCopyToClipboard } from "usehooks-ts";
 import type { Vote } from "@/lib/db/schema";
 import type { ChatMessage } from "@/lib/types";
+import { fetchWithErrorHandlers } from "@/lib/utils";
 import {
   MessageAction as Action,
   MessageActions as Actions,
@@ -44,7 +45,7 @@ export function PureMessageActions({
   }, [copyToClipboard, textFromParts]);
 
   const handleUpvote = useCallback(() => {
-    const upvote = fetch(
+    const upvote = fetchWithErrorHandlers(
       `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/vote`,
       {
         body: JSON.stringify({
@@ -89,7 +90,7 @@ export function PureMessageActions({
   }, [chatId, message.id, mutate]);
 
   const handleDownvote = useCallback(() => {
-    const downvote = fetch(
+    const downvote = fetchWithErrorHandlers(
       `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/vote`,
       {
         body: JSON.stringify({

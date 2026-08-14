@@ -41,6 +41,7 @@ import {
 } from "@/lib/db/queries";
 import type { DBMessage } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
+import { logError } from "@/lib/logger";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 import type { ChatMessage, WaitingStatusData } from "@/lib/types";
 import { convertToUIMessages, generateUUID } from "@/lib/utils";
@@ -60,7 +61,8 @@ function isModelStreamActivity(chunk: { type: string }) {
 function getStreamContext() {
   try {
     return createResumableStreamContext({ waitUntil: after });
-  } catch {
+  } catch (error) {
+    logError("chat.getStreamContext", error);
     return null;
   }
 }
@@ -73,7 +75,8 @@ export async function POST(request: Request) {
   try {
     const json = await request.json();
     requestBody = postRequestBodySchema.parse(json);
-  } catch {
+  } catch (error) {
+    logError("chat.parseRequestBody", error);
     return new ChatbotError("bad_request:api").toResponse();
   }
 
@@ -82,7 +85,10 @@ export async function POST(request: Request) {
       requestBody;
 
     const [botIdResult, session] = await Promise.all([
-      checkBotId().catch(() => null),
+      checkBotId().catch((error) => {
+        logError("chat.checkBotId", error);
+        return null;
+      }),
       auth(),
     ]);
 
@@ -247,7 +253,10 @@ export async function POST(request: Request) {
                 writeWaitingStatus("still-waiting", "Still waiting...");
               }
             })
-            .catch(() => {
+            .catch((error) => {
+              logError("chat.getModelAvailability", error, {
+                modelId: chatModel,
+              });
               writeWaitingStatus("still-waiting", "Still waiting...");
             });
         }, HEALTH_CHECK_DELAY_MS);
@@ -291,7 +300,8 @@ export async function POST(request: Request) {
           onEnd() {
             stopWaitingStatus();
           },
-          onError() {
+          onError({ error }) {
+            logError("chat.streamText", error, { modelId: chatModel });
             stopWaitingStatus();
           },
           providerOptions: {
@@ -339,9 +349,10 @@ export async function POST(request: Request) {
           try {
             const title = await titlePromise;
             dataStream.write({ data: title, type: "data-chat-title" });
-            updateChatTitleById({ chatId: id, title });
-          } catch {
-            /* non-fatal */
+            await updateChatTitleById({ chatId: id, title });
+          } catch (error) {
+            // Title generation is non-fatal for the stream itself.
+            logError("chat.generateTitle", error, { chatId: id });
           }
         }
       },
@@ -389,6 +400,8 @@ export async function POST(request: Request) {
         }
       },
       onError: (error) => {
+        logError("chat.stream", error, { chatId: id, modelId: chatModel });
+
         if (
           error instanceof Error &&
           error.message?.includes(
@@ -417,8 +430,9 @@ export async function POST(request: Request) {
               () => sseStream
             );
           }
-        } catch {
-          /* non-critical */
+        } catch (error) {
+          // Resumable streams are an enhancement; the response still streams.
+          logError("chat.consumeSseStream", error, { chatId: id });
         }
       },
       stream,

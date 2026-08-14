@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { createUser, getUser } from "@/lib/db/queries";
+import { logError } from "@/lib/logger";
 
 import { signIn } from "./auth";
 
@@ -37,6 +38,7 @@ export const login = async (
       return { status: "invalid_data" };
     }
 
+    logError("auth.login", error);
     return { status: "failed" };
   }
 };
@@ -79,6 +81,7 @@ export const register = async (
       return { status: "invalid_data" };
     }
 
+    logError("auth.register", error);
     return { status: "failed" };
   }
 };

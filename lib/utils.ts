@@ -13,12 +13,50 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+function errorCodeFromStatus(status: number): ErrorCode {
+  switch (status) {
+    case 400:
+      return 'bad_request:api';
+    case 401:
+      return 'unauthorized:api';
+    case 403:
+      return 'forbidden:api';
+    case 404:
+      return 'not_found:api';
+    case 429:
+      return 'rate_limit:api';
+    case 503:
+      return 'offline:chat';
+    default:
+      return 'server_error:api';
+  }
+}
+
+async function errorFromResponse(response: Response) {
+  // An error response is not guaranteed to carry a code (proxy and runtime
+  // failures return HTML or an empty body), so never let parsing the body
+  // mask the status that was actually returned.
+  try {
+    const { code, cause } = await response.json();
+
+    if (typeof code === 'string' && code.includes(':')) {
+      return new ChatbotError(code as ErrorCode, cause);
+    }
+  } catch {
+    // Fall through to a status-derived error below.
+  }
+
+  return new ChatbotError(
+    errorCodeFromStatus(response.status),
+    `Request failed with status ${response.status}.`,
+  );
+}
+
 export const fetcher = async (url: string) => {
   const response = await fetch(url);
 
   if (!response.ok) {
-    const { code, cause } = await response.json();
-    throw new ChatbotError(code as ErrorCode, cause);
+    throw await errorFromResponse(response);
   }
 
   return response.json();
@@ -32,8 +70,7 @@ export async function fetchWithErrorHandlers(
     const response = await fetch(input, init);
 
     if (!response.ok) {
-      const { code, cause } = await response.json();
-      throw new ChatbotError(code as ErrorCode, cause);
+      throw await errorFromResponse(response);
     }
 
     return response;

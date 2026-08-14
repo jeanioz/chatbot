@@ -5,10 +5,15 @@ import { motion } from "framer-motion";
 import { ChevronLeftIcon, ChevronRightIcon, DiffIcon } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useState } from "react";
+import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document } from "@/lib/db/schema";
-import { cn, getDocumentTimestampByIndex } from "@/lib/utils";
+import {
+  cn,
+  fetchWithErrorHandlers,
+  getDocumentTimestampByIndex,
+} from "@/lib/utils";
 import { LoaderIcon } from "./icons";
 
 type VersionFooterProps = {
@@ -57,7 +62,7 @@ export const VersionFooter = ({
     try {
       await mutate(
         `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
-        await fetch(
+        await fetchWithErrorHandlers(
           `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}&timestamp=${getDocumentTimestampByIndex(
             documents,
             currentVersionIndex
@@ -83,6 +88,16 @@ export const VersionFooter = ({
               ]
             : [],
         }
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to restore this version"
+      );
+      // The optimistic trim is wrong, so pull the real version list back.
+      await mutate(
+        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`
       );
     } finally {
       setIsMutating(false);

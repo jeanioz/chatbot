@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { logError } from "@/lib/logger";
 
 async function geocodeCity(
   city: string
@@ -10,6 +11,11 @@ async function geocodeCity(
     );
 
     if (!response.ok) {
+      logError(
+        "getWeather.geocode",
+        new Error(`Geocoding API responded with ${response.status}`),
+        { city }
+      );
       return null;
     }
 
@@ -24,7 +30,8 @@ async function geocodeCity(
       latitude: result.latitude,
       longitude: result.longitude,
     };
-  } catch {
+  } catch (error) {
+    logError("getWeather.geocode", error, { city });
     return null;
   }
 }
@@ -58,6 +65,17 @@ export const getWeather = tool({
     const response = await fetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m&hourly=temperature_2m&daily=sunrise,sunset&timezone=auto`
     );
+
+    if (!response.ok) {
+      logError(
+        "getWeather.forecast",
+        new Error(`Weather API responded with ${response.status}`),
+        { latitude, longitude }
+      );
+      return {
+        error: "The weather service is unavailable right now.",
+      };
+    }
 
     const weatherData = await response.json();
 
