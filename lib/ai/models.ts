@@ -1,3 +1,5 @@
+import { logError } from "@/lib/logger";
+
 export const DEFAULT_CHAT_MODEL = "moonshotai/kimi-k2.5";
 
 export const titleModel = {
@@ -74,6 +76,11 @@ export async function getCapabilities(): Promise<
           { next: { revalidate: 86_400 } }
         );
         if (!res.ok) {
+          logError(
+            "models.getCapabilities",
+            new Error(`Gateway responded with ${res.status}`),
+            { modelId: model.id }
+          );
           return [model.id, { reasoning: false, tools: false, vision: false }];
         }
 
@@ -97,7 +104,8 @@ export async function getCapabilities(): Promise<
             vision: inputModalities.has("image"),
           },
         ];
-      } catch {
+      } catch (error) {
+        logError("models.getCapabilities", error, { modelId: model.id });
         return [model.id, { reasoning: false, tools: false, vision: false }];
       }
     })
@@ -127,6 +135,10 @@ export async function getAllGatewayModels(): Promise<
       next: { revalidate: 86_400 },
     });
     if (!res.ok) {
+      logError(
+        "models.getAllGatewayModels",
+        new Error(`Gateway responded with ${res.status}`)
+      );
       return [];
     }
 
@@ -144,7 +156,8 @@ export async function getAllGatewayModels(): Promise<
         name: m.name,
         provider: m.id.split("/")[0],
       }));
-  } catch {
+  } catch (error) {
+    logError("models.getAllGatewayModels", error);
     return [];
   }
 }
@@ -212,6 +225,11 @@ export async function getModelAvailability(
       { next: { revalidate: 60 } }
     );
     if (!res.ok) {
+      logError(
+        "models.getModelAvailability",
+        new Error(`Gateway responded with ${res.status}`),
+        { modelId }
+      );
       return "unknown";
     }
 
@@ -223,7 +241,8 @@ export async function getModelAvailability(
     }
 
     return endpoints.some(isEndpointImpacted) ? "impacted" : "healthy";
-  } catch {
+  } catch (error) {
+    logError("models.getModelAvailability", error, { modelId });
     return "unknown";
   }
 }

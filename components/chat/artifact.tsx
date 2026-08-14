@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import useSWR, { useSWRConfig } from "swr";
 import { useWindowSize } from "usehooks-ts";
 import { codeArtifact } from "@/artifacts/code/client";
@@ -20,7 +21,7 @@ import { textArtifact } from "@/artifacts/text/client";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document, Vote } from "@/lib/db/schema";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { fetcher } from "@/lib/utils";
+import { fetcher, fetchWithErrorHandlers } from "@/lib/utils";
 import { useSidebar } from "../ui/sidebar";
 import { ArtifactActions } from "./artifact-actions";
 import { ArtifactCloseButton } from "./artifact-close-button";
@@ -172,18 +173,26 @@ function PureArtifact({
             return currentDocuments;
           }
 
-          await fetch(
-            `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
-            {
-              body: JSON.stringify({
-                content: updatedContent,
-                isManualEdit: true,
-                kind: artifact.kind,
-                title: artifact.title,
-              }),
-              method: "POST",
-            }
-          );
+          try {
+            await fetchWithErrorHandlers(
+              `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
+              {
+                body: JSON.stringify({
+                  content: updatedContent,
+                  isManualEdit: true,
+                  kind: artifact.kind,
+                  title: artifact.title,
+                }),
+                method: "POST",
+              }
+            );
+          } catch (error) {
+            toast.error(
+              error instanceof Error ? error.message : "Failed to save document"
+            );
+            // Keep the dirty flag so the unsaved edit stays visible to the user.
+            return currentDocuments;
+          }
 
           setIsContentDirty(false);
 

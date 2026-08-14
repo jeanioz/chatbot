@@ -17,6 +17,7 @@ import postgres from "postgres";
 import type { ArtifactKind } from "@/components/chat/artifact";
 import type { VisibilityType } from "@/components/chat/visibility-selector";
 import { ChatbotError } from "../errors";
+import { logError } from "../logger";
 import { generateUUID } from "../utils";
 import {
   type Chat,
@@ -523,8 +524,9 @@ export async function updateChatTitleById({
 }) {
   try {
     return await db.update(chat).set({ title }).where(eq(chat.id, chatId));
-  } catch {
-    // Best effort title update.
+  } catch (error) {
+    // Best effort title update, but the failure must stay observable.
+    logError("queries.updateChatTitleById", error, { chatId });
   }
 }
 

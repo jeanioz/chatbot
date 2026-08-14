@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { toast } from "sonner";
 import useSWR, { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import { updateChatVisibility } from "@/app/(chat)/actions";
@@ -9,6 +10,7 @@ import {
   getChatHistoryPaginationKey,
 } from "@/components/chat/sidebar-history";
 import type { VisibilityType } from "@/components/chat/visibility-selector";
+import { logError } from "@/lib/logger";
 
 export function useChatVisibility({
   chatId,
@@ -41,14 +43,24 @@ export function useChatVisibility({
     return chat.visibility;
   }, [history, chatId, localVisibility]);
 
-  const setVisibilityType = (updatedVisibilityType: VisibilityType) => {
-    setLocalVisibility(updatedVisibilityType);
-    mutate(unstable_serialize(getChatHistoryPaginationKey));
+  const setVisibilityType = async (updatedVisibilityType: VisibilityType) => {
+    const previousVisibility = visibilityType;
 
-    updateChatVisibility({
-      chatId,
-      visibility: updatedVisibilityType,
-    });
+    setLocalVisibility(updatedVisibilityType);
+
+    try {
+      await updateChatVisibility({
+        chatId,
+        visibility: updatedVisibilityType,
+      });
+    } catch (error) {
+      logError("useChatVisibility.setVisibilityType", error, { chatId });
+      setLocalVisibility(previousVisibility);
+      toast.error("Failed to update chat visibility");
+      return;
+    }
+
+    await mutate(unstable_serialize(getChatHistoryPaginationKey));
   };
 
   return { setVisibilityType, visibilityType };

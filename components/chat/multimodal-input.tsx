@@ -43,8 +43,9 @@ import {
   DEFAULT_CHAT_MODEL,
   type ModelCapabilities,
 } from "@/lib/ai/models";
+import { logError } from "@/lib/logger";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, fetcher, fetchWithErrorHandlers } from "@/lib/utils";
 import {
   PromptInput,
   PromptInputFooter,
@@ -192,12 +193,18 @@ function PureMultimodalInput({
             action: {
               label: "Delete",
               onClick: () => {
-                fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
-                  { method: "DELETE" }
+                toast.promise(
+                  fetchWithErrorHandlers(
+                    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
+                    { method: "DELETE" }
+                  ),
+                  {
+                    error: "Failed to delete chat",
+                    loading: "Deleting chat...",
+                    success: "Chat deleted",
+                  }
                 );
                 router.push("/");
-                toast.success("Chat deleted");
               },
             },
           });
@@ -207,14 +214,18 @@ function PureMultimodalInput({
             action: {
               label: "Delete all",
               onClick: () => {
-                fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`,
+                toast.promise(
+                  fetchWithErrorHandlers(
+                    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`,
+                    { method: "DELETE" }
+                  ),
                   {
-                    method: "DELETE",
+                    error: "Failed to delete chats",
+                    loading: "Deleting all chats...",
+                    success: "All chats deleted",
                   }
                 );
                 router.push("/");
-                toast.success("All chats deleted");
               },
             },
           });
@@ -290,9 +301,18 @@ function PureMultimodalInput({
           url,
         };
       }
-      const { error } = await response.json();
-      toast.error(error);
-    } catch {
+
+      // The failure body is not guaranteed to be JSON, so fall back to status.
+      const errorMessage = await response
+        .json()
+        .then((body: { error?: string }) => body.error)
+        .catch(() => undefined);
+
+      toast.error(
+        errorMessage ?? `Failed to upload file (status ${response.status})`
+      );
+    } catch (error) {
+      logError("multimodalInput.uploadFile", error);
       toast.error("Failed to upload file, please try again!");
     }
   }, []);
@@ -314,7 +334,8 @@ function PureMultimodalInput({
           ...currentAttachments,
           ...successfullyUploadedAttachments,
         ]);
-      } catch {
+      } catch (error) {
+        logError("multimodalInput.handleFileChange", error);
         toast.error("Failed to upload files");
       } finally {
         setUploadQueue([]);
@@ -360,7 +381,8 @@ function PureMultimodalInput({
           ...curr,
           ...(successfullyUploadedAttachments as Attachment[]),
         ]);
-      } catch {
+      } catch (error) {
+        logError("multimodalInput.handlePaste", error);
         toast.error("Failed to upload pasted image(s)");
       } finally {
         setUploadQueue([]);
@@ -646,7 +668,7 @@ function PureAttachmentsButton({
 }) {
   const { data: modelsResponse } = useSWR(
     `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/models`,
-    (url: string) => fetch(url).then((r) => r.json()),
+    fetcher,
     { dedupingInterval: 3_600_000, revalidateOnFocus: false }
   );
 
@@ -793,7 +815,7 @@ function PureModelSelectorCompact({
   const [open, setOpen] = useState(false);
   const { data: modelsData } = useSWR(
     `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/models`,
-    (url: string) => fetch(url).then((r) => r.json()),
+    fetcher,
     { dedupingInterval: 3_600_000, revalidateOnFocus: false }
   );
 
