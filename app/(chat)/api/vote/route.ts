@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { auth } from "@/app/(auth)/auth";
+import {
+  parseJsonBody,
+  requireOwnership,
+  requireSearchParam,
+  requireSession,
+  withErrorHandling,
+} from "@/lib/api/route-helpers";
 import { getChatById, getVotesByChatId, voteMessage } from "@/lib/db/queries";
 import { ChatbotError } from "@/lib/errors";
 
@@ -9,22 +15,9 @@ const voteSchema = z.object({
   type: z.enum(["up", "down"]),
 });
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const chatId = searchParams.get("chatId");
-
-  if (!chatId) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter chatId is required."
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:vote").toResponse();
-  }
+export const GET = withErrorHandling(async (request: Request) => {
+  const chatId = requireSearchParam(request, "chatId");
+  const session = await requireSession("vote");
 
   const chat = await getChatById({ id: chatId });
 
@@ -32,34 +25,20 @@ export async function GET(request: Request) {
     return new ChatbotError("not_found:chat").toResponse();
   }
 
-  if (chat.userId !== session.user.id) {
-    return new ChatbotError("forbidden:vote").toResponse();
-  }
+  requireOwnership({ ownerId: chat.userId, session, surface: "vote" });
 
   const votes = await getVotesByChatId({ id: chatId });
 
   return Response.json(votes, { status: 200 });
-}
+});
 
-export async function PATCH(request: Request) {
-  let chatId: string;
-  let messageId: string;
-  let type: "up" | "down";
-
-  try {
-    ({ chatId, messageId, type } = voteSchema.parse(await request.json()));
-  } catch {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameters chatId, messageId, and type are required."
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:vote").toResponse();
-  }
+export const PATCH = withErrorHandling(async (request: Request) => {
+  const { chatId, messageId, type } = await parseJsonBody(
+    request,
+    voteSchema,
+    "Parameters chatId, messageId, and type are required."
+  );
+  const session = await requireSession("vote");
 
   const chat = await getChatById({ id: chatId });
 
@@ -67,9 +46,7 @@ export async function PATCH(request: Request) {
     return new ChatbotError("not_found:vote").toResponse();
   }
 
-  if (chat.userId !== session.user.id) {
-    return new ChatbotError("forbidden:vote").toResponse();
-  }
+  requireOwnership({ ownerId: chat.userId, session, surface: "vote" });
 
   await voteMessage({
     chatId,
@@ -78,4 +55,4 @@ export async function PATCH(request: Request) {
   });
 
   return new Response("Message voted", { status: 200 });
-}
+});

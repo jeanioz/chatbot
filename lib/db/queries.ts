@@ -36,84 +36,84 @@ import { generateHashedPassword } from "./utils";
 const client = postgres(process.env.POSTGRES_URL ?? "");
 const db = drizzle(client);
 
-export async function getUser(email: string): Promise<User[]> {
-  try {
-    return await db.select().from(user).where(eq(user.email, email));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
+/**
+ * Wraps a database operation so unexpected failures surface as a
+ * `bad_request:database` ChatbotError while explicit ChatbotErrors pass through.
+ */
+function withDbErrors<TArgs extends unknown[], TResult>(
+  operation: (...args: TArgs) => Promise<TResult>
+): (...args: TArgs) => Promise<TResult> {
+  return async (...args: TArgs) => {
+    try {
+      return await operation(...args);
+    } catch (error) {
+      if (error instanceof ChatbotError) {
+        throw error;
+      }
+
+      throw new ChatbotError("bad_request:database", { cause: error });
+    }
+  };
 }
 
-export async function createUser(email: string, password: string) {
-  const hashedPassword = generateHashedPassword(password);
+export const getUser = withDbErrors(
+  async (email: string): Promise<User[]> =>
+    await db.select().from(user).where(eq(user.email, email))
+);
 
-  try {
+export const createUser = withDbErrors(
+  async (email: string, password: string) => {
+    const hashedPassword = generateHashedPassword(password);
+
     return await db.insert(user).values({ email, password: hashedPassword });
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
   }
-}
+);
 
-export async function createGuestUser() {
+export const createGuestUser = withDbErrors(async () => {
   const email = `guest-${Date.now()}`;
   const password = generateHashedPassword(generateUUID());
 
-  try {
-    return await db.insert(user).values({ email, password }).returning({
-      email: user.email,
-      id: user.id,
-    });
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+  return await db.insert(user).values({ email, password }).returning({
+    email: user.email,
+    id: user.id,
+  });
+});
 
-export async function saveChat({
-  id,
-  userId,
-  title,
-  visibility,
-}: {
-  id: string;
-  userId: string;
-  title: string;
-  visibility: VisibilityType;
-}) {
-  try {
-    return await db.insert(chat).values({
+export const saveChat = withDbErrors(
+  async ({
+    id,
+    userId,
+    title,
+    visibility,
+  }: {
+    id: string;
+    userId: string;
+    title: string;
+    visibility: VisibilityType;
+  }) =>
+    await db.insert(chat).values({
       createdAt: new Date(),
       id,
       title,
       userId,
       visibility,
-    });
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
-  }
-}
+    })
+);
 
-export async function deleteChatById({ id }: { id: string }) {
-  try {
-    await db.delete(vote).where(eq(vote.chatId, id));
-    await db.delete(message).where(eq(message.chatId, id));
-    await db.delete(stream).where(eq(stream.chatId, id));
+export const deleteChatById = withDbErrors(async ({ id }: { id: string }) => {
+  await db.delete(vote).where(eq(vote.chatId, id));
+  await db.delete(message).where(eq(message.chatId, id));
+  await db.delete(stream).where(eq(stream.chatId, id));
 
-    const [chatsDeleted] = await db
-      .delete(chat)
-      .where(eq(chat.id, id))
-      .returning();
-    return chatsDeleted;
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+  const [chatsDeleted] = await db
+    .delete(chat)
+    .where(eq(chat.id, id))
+    .returning();
+  return chatsDeleted;
+});
 
-export async function deleteAllChatsByUserId({ userId }: { userId: string }) {
-  try {
+export const deleteAllChatsByUserId = withDbErrors(
+  async ({ userId }: { userId: string }) => {
     const userChats = await db
       .select({ id: chat.id })
       .from(chat)
@@ -135,23 +135,21 @@ export async function deleteAllChatsByUserId({ userId }: { userId: string }) {
       .returning();
 
     return { deletedCount: deletedChats.length };
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function getChatsByUserId({
-  id,
-  limit,
-  startingAfter,
-  endingBefore,
-}: {
-  id: string;
-  limit: number;
-  startingAfter: string | null;
-  endingBefore: string | null;
-}) {
-  try {
+export const getChatsByUserId = withDbErrors(
+  async ({
+    id,
+    limit,
+    startingAfter,
+    endingBefore,
+  }: {
+    id: string;
+    limit: number;
+    startingAfter: string | null;
+    endingBefore: string | null;
+  }) => {
     const extendedLimit = limit + 1;
 
     const query = (whereCondition?: SQL<unknown>) =>
@@ -208,74 +206,47 @@ export async function getChatsByUserId({
       chats: hasMore ? filteredChats.slice(0, limit) : filteredChats,
       hasMore,
     };
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function getChatById({ id }: { id: string }) {
-  try {
-    const [selectedChat] = await db.select().from(chat).where(eq(chat.id, id));
-    if (!selectedChat) {
-      return null;
-    }
-
-    return selectedChat;
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
+export const getChatById = withDbErrors(async ({ id }: { id: string }) => {
+  const [selectedChat] = await db.select().from(chat).where(eq(chat.id, id));
+  if (!selectedChat) {
+    return null;
   }
-}
 
-export async function saveMessages({ messages }: { messages: DBMessage[] }) {
-  try {
-    return await db.insert(message).values(messages);
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
-  }
-}
+  return selectedChat;
+});
 
-export async function updateMessage({
-  id,
-  parts,
-}: {
-  id: string;
-  parts: DBMessage["parts"];
-}) {
-  try {
-    return await db.update(message).set({ parts }).where(eq(message.id, id));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
-  }
-}
+export const saveMessages = withDbErrors(
+  async ({ messages }: { messages: DBMessage[] }) =>
+    await db.insert(message).values(messages)
+);
 
-export async function getMessagesByChatId({ id }: { id: string }) {
-  try {
-    return await db
+export const updateMessage = withDbErrors(
+  async ({ id, parts }: { id: string; parts: DBMessage["parts"] }) =>
+    await db.update(message).set({ parts }).where(eq(message.id, id))
+);
+
+export const getMessagesByChatId = withDbErrors(
+  async ({ id }: { id: string }) =>
+    await db
       .select()
       .from(message)
       .where(eq(message.chatId, id))
-      .orderBy(asc(message.createdAt));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+      .orderBy(asc(message.createdAt))
+);
 
-export async function voteMessage({
-  chatId,
-  messageId,
-  type,
-}: {
-  chatId: string;
-  messageId: string;
-  type: "up" | "down";
-}) {
-  try {
+export const voteMessage = withDbErrors(
+  async ({
+    chatId,
+    messageId,
+    type,
+  }: {
+    chatId: string;
+    messageId: string;
+    type: "up" | "down";
+  }) => {
     const [existingVote] = await db
       .select()
       .from(vote)
@@ -292,36 +263,29 @@ export async function voteMessage({
       isUpvoted: type === "up",
       messageId,
     });
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
   }
-}
+);
 
-export async function getVotesByChatId({ id }: { id: string }) {
-  try {
-    return await db.select().from(vote).where(eq(vote.chatId, id));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+export const getVotesByChatId = withDbErrors(
+  async ({ id }: { id: string }) =>
+    await db.select().from(vote).where(eq(vote.chatId, id))
+);
 
-export async function saveDocument({
-  id,
-  title,
-  kind,
-  content,
-  userId,
-}: {
-  id: string;
-  title: string;
-  kind: ArtifactKind;
-  content: string;
-  userId: string;
-}) {
-  try {
-    return await db
+export const saveDocument = withDbErrors(
+  async ({
+    id,
+    title,
+    kind,
+    content,
+    userId,
+  }: {
+    id: string;
+    title: string;
+    kind: ArtifactKind;
+    content: string;
+    userId: string;
+  }) =>
+    await db
       .insert(document)
       .values({
         content,
@@ -331,22 +295,11 @@ export async function saveDocument({
         title,
         userId,
       })
-      .returning();
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
-  }
-}
+      .returning()
+);
 
-export async function updateDocumentContent({
-  id,
-  content,
-}: {
-  id: string;
-  content: string;
-}) {
-  try {
+export const updateDocumentContent = withDbErrors(
+  async ({ id, content }: { id: string; content: string }) => {
     const docs = await db
       .select()
       .from(document)
@@ -364,52 +317,31 @@ export async function updateDocumentContent({
       .set({ content })
       .where(and(eq(document.id, id), eq(document.createdAt, latest.createdAt)))
       .returning();
-  } catch (error) {
-    if (error instanceof ChatbotError) {
-      throw error;
-    }
-    throw new ChatbotError("bad_request:database", {
-      cause: error,
-    });
   }
-}
+);
 
-export async function getDocumentsById({ id }: { id: string }) {
-  try {
-    const documents = await db
-      .select()
-      .from(document)
-      .where(eq(document.id, id))
-      .orderBy(asc(document.createdAt));
+export const getDocumentsById = withDbErrors(async ({ id }: { id: string }) => {
+  const documents = await db
+    .select()
+    .from(document)
+    .where(eq(document.id, id))
+    .orderBy(asc(document.createdAt));
 
-    return documents;
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+  return documents;
+});
 
-export async function getDocumentById({ id }: { id: string }) {
-  try {
-    const [selectedDocument] = await db
-      .select()
-      .from(document)
-      .where(eq(document.id, id))
-      .orderBy(desc(document.createdAt));
+export const getDocumentById = withDbErrors(async ({ id }: { id: string }) => {
+  const [selectedDocument] = await db
+    .select()
+    .from(document)
+    .where(eq(document.id, id))
+    .orderBy(desc(document.createdAt));
 
-    return selectedDocument;
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+  return selectedDocument;
+});
 
-export async function deleteDocumentsByIdAfterTimestamp({
-  id,
-  timestamp,
-}: {
-  id: string;
-  timestamp: Date;
-}) {
-  try {
+export const deleteDocumentsByIdAfterTimestamp = withDbErrors(
+  async ({ id, timestamp }: { id: string; timestamp: Date }) => {
     await db
       .delete(suggestion)
       .where(
@@ -423,54 +355,29 @@ export async function deleteDocumentsByIdAfterTimestamp({
       .delete(document)
       .where(and(eq(document.id, id), gt(document.createdAt, timestamp)))
       .returning();
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function saveSuggestions({
-  suggestions,
-}: {
-  suggestions: Suggestion[];
-}) {
-  try {
-    return await db.insert(suggestion).values(suggestions);
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+export const saveSuggestions = withDbErrors(
+  async ({ suggestions }: { suggestions: Suggestion[] }) =>
+    await db.insert(suggestion).values(suggestions)
+);
 
-export async function getSuggestionsByDocumentId({
-  documentId,
-}: {
-  documentId: string;
-}) {
-  try {
-    return await db
+export const getSuggestionsByDocumentId = withDbErrors(
+  async ({ documentId }: { documentId: string }) =>
+    await db
       .select()
       .from(suggestion)
-      .where(eq(suggestion.documentId, documentId));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+      .where(eq(suggestion.documentId, documentId))
+);
 
-export async function getMessageById({ id }: { id: string }) {
-  try {
-    return await db.select().from(message).where(eq(message.id, id));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+export const getMessageById = withDbErrors(
+  async ({ id }: { id: string }) =>
+    await db.select().from(message).where(eq(message.id, id))
+);
 
-export async function deleteMessagesByChatIdAfterTimestamp({
-  chatId,
-  timestamp,
-}: {
-  chatId: string;
-  timestamp: Date;
-}) {
-  try {
+export const deleteMessagesByChatIdAfterTimestamp = withDbErrors(
+  async ({ chatId, timestamp }: { chatId: string; timestamp: Date }) => {
     const messagesToDelete = await db
       .select({ id: message.id })
       .from(message)
@@ -495,24 +402,18 @@ export async function deleteMessagesByChatIdAfterTimestamp({
           and(eq(message.chatId, chatId), inArray(message.id, messageIds))
         );
     }
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function updateChatVisibilityById({
-  chatId,
-  visibility,
-}: {
-  chatId: string;
-  visibility: "private" | "public";
-}) {
-  try {
-    return await db.update(chat).set({ visibility }).where(eq(chat.id, chatId));
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
-  }
-}
+export const updateChatVisibilityById = withDbErrors(
+  async ({
+    chatId,
+    visibility,
+  }: {
+    chatId: string;
+    visibility: "private" | "public";
+  }) => await db.update(chat).set({ visibility }).where(eq(chat.id, chatId))
+);
 
 export async function updateChatTitleById({
   chatId,
@@ -528,14 +429,14 @@ export async function updateChatTitleById({
   }
 }
 
-export async function getMessageCountByUserId({
-  id,
-  differenceInHours,
-}: {
-  id: string;
-  differenceInHours: number;
-}) {
-  try {
+export const getMessageCountByUserId = withDbErrors(
+  async ({
+    id,
+    differenceInHours,
+  }: {
+    id: string;
+    differenceInHours: number;
+  }) => {
     const cutoffTime = new Date(
       Date.now() - differenceInHours * 60 * 60 * 1000
     );
@@ -554,29 +455,19 @@ export async function getMessageCountByUserId({
       .execute();
 
     return stats?.count ?? 0;
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function createStreamId({
-  streamId,
-  chatId,
-}: {
-  streamId: string;
-  chatId: string;
-}) {
-  try {
+export const createStreamId = withDbErrors(
+  async ({ streamId, chatId }: { streamId: string; chatId: string }) => {
     await db
       .insert(stream)
       .values({ chatId, createdAt: new Date(), id: streamId });
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);
 
-export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
-  try {
+export const getStreamIdsByChatId = withDbErrors(
+  async ({ chatId }: { chatId: string }) => {
     const streamIds = await db
       .select({ id: stream.id })
       .from(stream)
@@ -585,7 +476,5 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
       .execute();
 
     return streamIds.map(({ id }) => id);
-  } catch (error) {
-    throw new ChatbotError("bad_request:database", { cause: error });
   }
-}
+);

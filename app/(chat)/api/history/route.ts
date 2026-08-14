@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
-import { auth } from "@/app/(auth)/auth";
+import { requireSession, withErrorHandling } from "@/lib/api/route-helpers";
 import { deleteAllChatsByUserId, getChatsByUserId } from "@/lib/db/queries";
 import { ChatbotError } from "@/lib/errors";
 
-export async function GET(request: NextRequest) {
+export const GET = withErrorHandling(async (request: NextRequest) => {
   const { searchParams } = request.nextUrl;
 
   const limit = Math.min(
@@ -20,11 +20,7 @@ export async function GET(request: NextRequest) {
     ).toResponse();
   }
 
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:chat").toResponse();
-  }
+  const session = await requireSession("chat");
 
   const chats = await getChatsByUserId({
     endingBefore,
@@ -34,16 +30,12 @@ export async function GET(request: NextRequest) {
   });
 
   return Response.json(chats);
-}
+});
 
-export async function DELETE() {
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:chat").toResponse();
-  }
+export const DELETE = withErrorHandling(async () => {
+  const session = await requireSession("chat");
 
   const result = await deleteAllChatsByUserId({ userId: session.user.id });
 
   return Response.json(result, { status: 200 });
-}
+});

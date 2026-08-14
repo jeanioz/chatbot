@@ -1,52 +1,30 @@
-import { streamText } from "ai";
 import { sheetPrompt, updateDocumentPrompt } from "@/lib/ai/prompts";
-import { getLanguageModel } from "@/lib/ai/providers";
-import { createDocumentHandler } from "@/lib/artifacts/server";
+import {
+  createDocumentHandler,
+  streamArtifactContent,
+} from "@/lib/artifacts/server";
+
+const CSV_ONLY =
+  "Output ONLY the raw CSV data. No explanations, no markdown fences.";
 
 export const sheetDocumentHandler = createDocumentHandler<"sheet">({
   kind: "sheet",
-  onCreateDocument: async ({ title, dataStream, modelId }) => {
-    let draftContent = "";
-
-    const { stream } = streamText({
-      instructions: `${sheetPrompt}\n\nOutput ONLY the raw CSV data. No explanations, no markdown fences.`,
-      model: getLanguageModel(modelId),
+  onCreateDocument: ({ title, dataStream, modelId }) =>
+    streamArtifactContent({
+      dataStream,
+      instructions: `${sheetPrompt}\n\n${CSV_ONLY}`,
+      modelId,
       prompt: title,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
-        dataStream.write({
-          data: draftContent,
-          transient: true,
-          type: "data-sheetDelta",
-        });
-      }
-    }
-
-    return draftContent;
-  },
-  onUpdateDocument: async ({ document, description, dataStream, modelId }) => {
-    let draftContent = "";
-
-    const { stream } = streamText({
-      instructions: `${updateDocumentPrompt(document.content, "sheet")}\n\nOutput ONLY the raw CSV data. No explanations, no markdown fences.`,
-      model: getLanguageModel(modelId),
+      type: "data-sheetDelta",
+      write: "draft",
+    }),
+  onUpdateDocument: ({ document, description, dataStream, modelId }) =>
+    streamArtifactContent({
+      dataStream,
+      instructions: `${updateDocumentPrompt(document.content, "sheet")}\n\n${CSV_ONLY}`,
+      modelId,
       prompt: description,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
-        dataStream.write({
-          data: draftContent,
-          transient: true,
-          type: "data-sheetDelta",
-        });
-      }
-    }
-
-    return draftContent;
-  },
+      type: "data-sheetDelta",
+      write: "draft",
+    }),
 });

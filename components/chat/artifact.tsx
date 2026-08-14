@@ -20,7 +20,7 @@ import { textArtifact } from "@/artifacts/text/client";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document, Vote } from "@/lib/db/schema";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { fetcher } from "@/lib/utils";
+import { fetcher, withBasePath } from "@/lib/utils";
 import { useSidebar } from "../ui/sidebar";
 import { ArtifactActions } from "./artifact-actions";
 import { ArtifactCloseButton } from "./artifact-close-button";
@@ -95,7 +95,7 @@ function PureArtifact({
     mutate: mutateDocuments,
   } = useSWR<Document[]>(
     artifact.documentId !== "init" && artifact.status !== "streaming"
-      ? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`
+      ? withBasePath(`/api/document?id=${artifact.documentId}`)
       : null,
     fetcher
   );
@@ -154,7 +154,7 @@ function PureArtifact({
       }
 
       mutate<Document[]>(
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
+        withBasePath(`/api/document?id=${artifact.documentId}`),
         async (currentDocuments) => {
           if (!currentDocuments) {
             return [];
@@ -172,18 +172,15 @@ function PureArtifact({
             return currentDocuments;
           }
 
-          await fetch(
-            `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
-            {
-              body: JSON.stringify({
-                content: updatedContent,
-                isManualEdit: true,
-                kind: artifact.kind,
-                title: artifact.title,
-              }),
-              method: "POST",
-            }
-          );
+          await fetch(withBasePath(`/api/document?id=${artifact.documentId}`), {
+            body: JSON.stringify({
+              content: updatedContent,
+              isManualEdit: true,
+              kind: artifact.kind,
+              title: artifact.title,
+            }),
+            method: "POST",
+          });
 
           setIsContentDirty(false);
 

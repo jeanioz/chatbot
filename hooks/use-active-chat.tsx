@@ -26,7 +26,12 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import type { Vote } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
 import type { ChatMessage } from "@/lib/types";
-import { fetcher, fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
+import {
+  fetcher,
+  fetchWithErrorHandlers,
+  generateUUID,
+  withBasePath,
+} from "@/lib/utils";
 
 type ActiveChatContextValue = {
   chatId: string;
@@ -83,9 +88,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
   const [showCreditCardAlert, setShowCreditCardAlert] = useState(false);
 
   const { data: chatData, isLoading } = useSWR(
-    isNewChat
-      ? null
-      : `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/messages?chatId=${chatId}`,
+    isNewChat ? null : withBasePath(`/api/messages?chatId=${chatId}`),
     fetcher,
     { revalidateOnFocus: false }
   );
@@ -145,7 +148,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       );
     },
     transport: new DefaultChatTransport({
-      api: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat`,
+      api: withBasePath("/api/chat"),
       fetch: fetchWithErrorHandlers,
       prepareSendMessagesRequest(request) {
         const lastMessage = request.messages.at(-1);
@@ -225,11 +228,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     const query = params.get("query");
     if (query && !hasAppendedQueryRef.current) {
       hasAppendedQueryRef.current = true;
-      window.history.replaceState(
-        {},
-        "",
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/chat/${chatId}`
-      );
+      window.history.replaceState({}, "", withBasePath(`/chat/${chatId}`));
       sendMessage({
         parts: [{ text: query, type: "text" }],
         role: "user" as const,
@@ -248,7 +247,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
 
   const { data: votes } = useSWR<Vote[]>(
     !isReadonly && messages.length >= 2
-      ? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/vote?chatId=${chatId}`
+      ? withBasePath(`/api/vote?chatId=${chatId}`)
       : null,
     fetcher,
     { revalidateOnFocus: false }

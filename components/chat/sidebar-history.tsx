@@ -25,7 +25,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { Chat } from "@/lib/db/schema";
-import { fetcher } from "@/lib/utils";
+import { fetcher, withBasePath } from "@/lib/utils";
 import { LoaderIcon } from "./icons";
 import { ChatItem } from "./sidebar-history-item";
 
@@ -86,7 +86,7 @@ export function getChatHistoryPaginationKey(
   }
 
   if (pageIndex === 0) {
-    return `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history?limit=${PAGE_SIZE}`;
+    return withBasePath(`/api/history?limit=${PAGE_SIZE}`);
   }
 
   const firstChatFromPage = previousPageData.chats.at(-1);
@@ -95,7 +95,9 @@ export function getChatHistoryPaginationKey(
     return null;
   }
 
-  return `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history?ending_before=${firstChatFromPage.id}&limit=${PAGE_SIZE}`;
+  return withBasePath(
+    `/api/history?ending_before=${firstChatFromPage.id}&limit=${PAGE_SIZE}`
+  );
 }
 
 export function SidebarHistory({ user }: { user: User | undefined }) {
@@ -146,10 +148,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
       }
     });
 
-    fetch(
-      `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatToDelete}`,
-      { method: "DELETE" }
-    );
+    fetch(withBasePath(`/api/chat?id=${chatToDelete}`), { method: "DELETE" });
 
     toast.success("Chat deleted");
   }, [deleteId, mutate, pathname, router]);

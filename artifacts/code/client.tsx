@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { toast } from "sonner";
 import { CodeEditor } from "@/components/chat/code-editor";
 import {
   Console,
@@ -7,15 +6,13 @@ import {
   type ConsoleOutputContent,
 } from "@/components/chat/console";
 import { Artifact } from "@/components/chat/create-artifact";
-import {
-  CopyIcon,
-  LogsIcon,
-  MessageIcon,
-  PlayIcon,
-  RedoIcon,
-  UndoIcon,
-} from "@/components/chat/icons";
+import { LogsIcon, MessageIcon, PlayIcon } from "@/components/chat/icons";
 import { generateUUID } from "@/lib/utils";
+import {
+  copyToClipboardAction,
+  nextVersionAction,
+  previousVersionAction,
+} from "../common-actions";
 
 const OUTPUT_HANDLERS = {
   basic: `
@@ -203,42 +200,9 @@ export const codeArtifact = new Artifact<"code", Metadata>({
         }
       },
     },
-    {
-      description: "View Previous version",
-      icon: <UndoIcon size={18} />,
-      isDisabled: ({ currentVersionIndex }) => {
-        if (currentVersionIndex === 0) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("prev");
-      },
-    },
-    {
-      description: "View Next version",
-      icon: <RedoIcon size={18} />,
-      isDisabled: ({ isCurrentVersion }) => {
-        if (isCurrentVersion) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("next");
-      },
-    },
-    {
-      description: "Copy code to clipboard",
-      icon: <CopyIcon size={18} />,
-      onClick: ({ content }) => {
-        navigator.clipboard.writeText(content);
-        toast.success("Copied to clipboard!");
-      },
-    },
+    previousVersionAction(),
+    nextVersionAction(),
+    copyToClipboardAction({ description: "Copy code to clipboard" }),
   ],
   content: codeArtifactContent,
   description:

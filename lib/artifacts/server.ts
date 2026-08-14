@@ -1,12 +1,68 @@
-import type { UIMessageStreamWriter } from "ai";
+import { streamText, type UIMessageStreamWriter } from "ai";
 import type { Session } from "next-auth";
 import { codeDocumentHandler } from "@/artifacts/code/server";
 import { sheetDocumentHandler } from "@/artifacts/sheet/server";
 import { textDocumentHandler } from "@/artifacts/text/server";
 import type { ArtifactKind } from "@/components/chat/artifact";
+import { getLanguageModel } from "../ai/providers";
 import { saveDocument } from "../db/queries";
 import type { Document } from "../db/schema";
 import type { ChatMessage } from "../types";
+
+type ArtifactDeltaType =
+  | "data-textDelta"
+  | "data-codeDelta"
+  | "data-sheetDelta";
+
+/**
+ * Streams model output into the UI stream as artifact deltas and returns the
+ * final content. `write: "chunk"` streams each new text chunk, `write: "draft"`
+ * streams the whole draft on every chunk.
+ */
+export async function streamArtifactContent({
+  dataStream,
+  format = (content) => content,
+  instructions,
+  modelId,
+  prompt,
+  transform,
+  type,
+  write,
+}: {
+  dataStream: UIMessageStreamWriter<ChatMessage>;
+  format?: (content: string) => string;
+  instructions: string;
+  modelId: string;
+  prompt: string;
+  transform?: Parameters<typeof streamText>[0]["experimental_transform"];
+  type: ArtifactDeltaType;
+  write: "chunk" | "draft";
+}): Promise<string> {
+  let draftContent = "";
+
+  const { stream } = streamText({
+    experimental_transform: transform,
+    instructions,
+    model: getLanguageModel(modelId),
+    prompt,
+  });
+
+  for await (const delta of stream) {
+    if (delta.type !== "text-delta") {
+      continue;
+    }
+
+    draftContent += delta.text;
+
+    dataStream.write({
+      data: write === "chunk" ? delta.text : format(draftContent),
+      transient: true,
+      type,
+    });
+  }
+
+  return format(draftContent);
+}
 
 export type SaveDocumentProps = {
   id: string;
@@ -93,3 +149,18 @@ export const documentHandlersByArtifactKind: DocumentHandler[] = [
 ];
 
 export const artifactKinds = ["text", "code", "sheet"] as const;
+
+/**
+ * Returns the handler registered for an artifact kind.
+ */
+export function getDocumentHandlerByKind(kind: ArtifactKind): DocumentHandler {
+  const documentHandler = documentHandlersByArtifactKind.find(
+    (handler) => handler.kind === kind
+  );
+
+  if (!documentHandler) {
+    throw new Error(`No document handler found for kind: ${kind}`);
+  }
+
+  return documentHandler;
+}

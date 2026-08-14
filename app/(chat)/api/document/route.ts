@@ -1,6 +1,11 @@
 import { z } from "zod";
-import { auth } from "@/app/(auth)/auth";
-import type { ArtifactKind } from "@/components/chat/artifact";
+import {
+  parseJsonBody,
+  requireOwnership,
+  requireSearchParam,
+  requireSession,
+  withErrorHandling,
+} from "@/lib/api/route-helpers";
 import {
   deleteDocumentsByIdAfterTimestamp,
   getDocumentsById,
@@ -16,22 +21,9 @@ const documentSchema = z.object({
   title: z.string(),
 });
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-
-  if (!id) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter id is missing"
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:document").toResponse();
-  }
+export const GET = withErrorHandling(async (request: Request) => {
+  const id = requireSearchParam(request, "id");
+  const session = await requireSession("document");
 
   const documents = await getDocumentsById({ id });
 
@@ -41,54 +33,30 @@ export async function GET(request: Request) {
     return new ChatbotError("not_found:document").toResponse();
   }
 
-  if (document.userId !== session.user.id) {
-    return new ChatbotError("forbidden:document").toResponse();
-  }
+  requireOwnership({
+    ownerId: document.userId,
+    session,
+    surface: "document",
+  });
 
   return Response.json(documents, { status: 200 });
-}
+});
 
-export async function POST(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
+export const POST = withErrorHandling(async (request: Request) => {
+  const id = requireSearchParam(request, "id");
+  const session = await requireSession("document");
 
-  if (!id) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter id is required."
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("not_found:document").toResponse();
-  }
-
-  let content: string;
-  let title: string;
-  let kind: ArtifactKind;
-  let isManualEdit: boolean | undefined;
-
-  try {
-    ({ content, isManualEdit, kind, title } = documentSchema.parse(
-      await request.json()
-    ));
-  } catch {
-    return new ChatbotError(
-      "bad_request:api",
-      "Invalid request body."
-    ).toResponse();
-  }
+  const { content, isManualEdit, kind, title } = await parseJsonBody(
+    request,
+    documentSchema
+  );
 
   const documents = await getDocumentsById({ id });
 
   if (documents.length > 0) {
     const [doc] = documents;
 
-    if (doc.userId !== session.user.id) {
-      return new ChatbotError("forbidden:document").toResponse();
-    }
+    requireOwnership({ ownerId: doc.userId, session, surface: "document" });
   }
 
   if (isManualEdit && documents.length > 0) {
@@ -105,40 +73,22 @@ export async function POST(request: Request) {
   });
 
   return Response.json(document, { status: 200 });
-}
+});
 
-export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-  const timestamp = searchParams.get("timestamp");
-
-  if (!id) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter id is required."
-    ).toResponse();
-  }
-
-  if (!timestamp) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter timestamp is required."
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:document").toResponse();
-  }
+export const DELETE = withErrorHandling(async (request: Request) => {
+  const id = requireSearchParam(request, "id");
+  const timestamp = requireSearchParam(request, "timestamp");
+  const session = await requireSession("document");
 
   const documents = await getDocumentsById({ id });
 
   const [document] = documents;
 
-  if (document.userId !== session.user.id) {
-    return new ChatbotError("forbidden:document").toResponse();
-  }
+  requireOwnership({
+    ownerId: document?.userId,
+    session,
+    surface: "document",
+  });
 
   const parsedTimestamp = new Date(timestamp);
 
@@ -155,4 +105,4 @@ export async function DELETE(request: Request) {
   });
 
   return Response.json(documentsDeleted, { status: 200 });
-}
+});

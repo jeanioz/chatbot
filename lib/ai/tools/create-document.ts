@@ -3,7 +3,7 @@ import type { Session } from "next-auth";
 import { z } from "zod";
 import {
   artifactKinds,
-  documentHandlersByArtifactKind,
+  getDocumentHandlerByKind,
 } from "@/lib/artifacts/server";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
@@ -49,16 +49,7 @@ export const createDocument = ({
         type: "data-clear",
       });
 
-      const documentHandler = documentHandlersByArtifactKind.find(
-        (documentHandlerByArtifactKind) =>
-          documentHandlerByArtifactKind.kind === kind
-      );
-
-      if (!documentHandler) {
-        throw new Error(`No document handler found for kind: ${kind}`);
-      }
-
-      await documentHandler.onCreateDocument({
+      await getDocumentHandlerByKind(kind).onCreateDocument({
         dataStream,
         id,
         modelId,
