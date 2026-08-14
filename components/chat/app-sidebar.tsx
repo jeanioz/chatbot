@@ -32,6 +32,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { withBasePath } from "@/lib/utils";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,7 +75,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
       revalidate: false,
     });
 
-    fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`, {
+    fetch(withBasePath("/api/history"), {
       method: "DELETE",
     });
 

@@ -1,18 +1,16 @@
-import { toast } from "sonner";
 import { Artifact } from "@/components/chat/create-artifact";
 import { DiffView } from "@/components/chat/diffview";
 import { DocumentSkeleton } from "@/components/chat/document-skeleton";
-import {
-  ClockRewind,
-  CopyIcon,
-  MessageIcon,
-  PenIcon,
-  RedoIcon,
-  UndoIcon,
-} from "@/components/chat/icons";
+import { MessageIcon, PenIcon } from "@/components/chat/icons";
 import { Editor } from "@/components/chat/text-editor";
 import type { Suggestion } from "@/lib/db/schema";
 import { getSuggestions } from "../actions";
+import {
+  copyToClipboardAction,
+  nextVersionAction,
+  previousVersionAction,
+  viewChangesAction,
+} from "../common-actions";
 
 type TextArtifactMetadata = {
   suggestions: Suggestion[];
@@ -20,56 +18,10 @@ type TextArtifactMetadata = {
 
 export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
   actions: [
-    {
-      description: "View changes",
-      icon: <ClockRewind size={18} />,
-      isDisabled: ({ currentVersionIndex }) => {
-        if (currentVersionIndex === 0) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("toggle");
-      },
-    },
-    {
-      description: "View Previous version",
-      icon: <UndoIcon size={18} />,
-      isDisabled: ({ currentVersionIndex }) => {
-        if (currentVersionIndex === 0) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("prev");
-      },
-    },
-    {
-      description: "View Next version",
-      icon: <RedoIcon size={18} />,
-      isDisabled: ({ isCurrentVersion }) => {
-        if (isCurrentVersion) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("next");
-      },
-    },
-    {
-      description: "Copy to clipboard",
-      icon: <CopyIcon size={18} />,
-      onClick: ({ content }) => {
-        navigator.clipboard.writeText(content);
-        toast.success("Copied to clipboard!");
-      },
-    },
+    viewChangesAction(),
+    previousVersionAction(),
+    nextVersionAction(),
+    copyToClipboardAction(),
   ],
   content: ({
     mode,

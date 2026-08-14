@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { memo, useCallback } from "react";
 import { suggestions } from "@/lib/constants";
 import type { ChatMessage } from "@/lib/types";
+import { withBasePath } from "@/lib/utils";
 import { Suggestion } from "../ai-elements/suggestion";
 import type { VisibilityType } from "./visibility-selector";
 
@@ -18,11 +19,7 @@ function PureSuggestedActions({ chatId, sendMessage }: SuggestedActionsProps) {
   const suggestedActions = suggestions;
   const handleSuggestionClick = useCallback(
     (suggestion: string) => {
-      window.history.pushState(
-        {},
-        "",
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/chat/${chatId}`
-      );
+      window.history.pushState({}, "", withBasePath(`/chat/${chatId}`));
       sendMessage({
         parts: [{ text: suggestion, type: "text" }],
         role: "user",

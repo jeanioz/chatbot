@@ -1,9 +1,9 @@
 import { tool, type UIMessageStreamWriter } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
-import { documentHandlersByArtifactKind } from "@/lib/artifacts/server";
-import { getDocumentById } from "@/lib/db/queries";
+import { getDocumentHandlerByKind } from "@/lib/artifacts/server";
 import type { ChatMessage } from "@/lib/types";
+import { loadOwnedDocument } from "./documents";
 
 type UpdateDocumentProps = {
   session: Session;
@@ -20,17 +20,13 @@ export const updateDocument = ({
     description:
       "Full rewrite of an existing artifact. Only use for major changes where most content needs replacing. Prefer editDocument for targeted changes.",
     execute: async ({ id, description }) => {
-      const document = await getDocumentById({ id });
+      const result = await loadOwnedDocument({ id, session });
 
-      if (!document) {
-        return {
-          error: "Document not found",
-        };
+      if (!result.ok) {
+        return { error: result.error };
       }
 
-      if (document.userId !== session.user?.id) {
-        return { error: "Forbidden" };
-      }
+      const { document } = result;
 
       dataStream.write({
         data: null,
@@ -38,16 +34,7 @@ export const updateDocument = ({
         type: "data-clear",
       });
 
-      const documentHandler = documentHandlersByArtifactKind.find(
-        (documentHandlerByArtifactKind) =>
-          documentHandlerByArtifactKind.kind === document.kind
-      );
-
-      if (!documentHandler) {
-        throw new Error(`No document handler found for kind: ${document.kind}`);
-      }
-
-      await documentHandler.onUpdateDocument({
+      await getDocumentHandlerByKind(document.kind).onUpdateDocument({
         dataStream,
         description,
         document,

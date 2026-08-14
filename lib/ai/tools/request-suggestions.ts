@@ -1,11 +1,12 @@
 import { Output, streamText, tool, type UIMessageStreamWriter } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
-import { getDocumentById, saveSuggestions } from "@/lib/db/queries";
+import { saveSuggestions } from "@/lib/db/queries";
 import type { Suggestion } from "@/lib/db/schema";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import { getLanguageModel } from "../providers";
+import { loadOwnedDocumentWithContent } from "./documents";
 
 type RequestSuggestionsProps = {
   session: Session;
@@ -22,17 +23,16 @@ export const requestSuggestions = ({
     description:
       "Request writing suggestions for an existing document artifact. Only use this when the user explicitly asks to improve or get suggestions for a document they have already created. Never use for general questions.",
     execute: async ({ documentId }) => {
-      const document = await getDocumentById({ id: documentId });
+      const result = await loadOwnedDocumentWithContent({
+        id: documentId,
+        session,
+      });
 
-      if (!document?.content) {
-        return {
-          error: "Document not found",
-        };
+      if (!result.ok) {
+        return { error: result.error };
       }
 
-      if (document.userId !== session.user?.id) {
-        return { error: "Forbidden" };
-      }
+      const { document } = result;
 
       const suggestions: Omit<
         Suggestion,

@@ -13,13 +13,24 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const fetcher = async (url: string) => {
-  const response = await fetch(url);
+/**
+ * Prefixes an app-relative path with the deployment base path.
+ */
+export function withBasePath(path: string) {
+  return `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${path}`;
+}
 
+async function throwOnErrorResponse(response: Response) {
   if (!response.ok) {
     const { code, cause } = await response.json();
     throw new ChatbotError(code as ErrorCode, cause);
   }
+
+  return response;
+}
+
+export const fetcher = async (url: string) => {
+  const response = await throwOnErrorResponse(await fetch(url));
 
   return response.json();
 };
@@ -29,14 +40,7 @@ export async function fetchWithErrorHandlers(
   init?: RequestInit,
 ) {
   try {
-    const response = await fetch(input, init);
-
-    if (!response.ok) {
-      const { code, cause } = await response.json();
-      throw new ChatbotError(code as ErrorCode, cause);
-    }
-
-    return response;
+    return await throwOnErrorResponse(await fetch(input, init));
   } catch (error: unknown) {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw new ChatbotError('offline:chat');

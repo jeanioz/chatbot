@@ -44,7 +44,7 @@ import {
   type ModelCapabilities,
 } from "@/lib/ai/models";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, withBasePath } from "@/lib/utils";
 import {
   PromptInput,
   PromptInputFooter,
@@ -192,10 +192,9 @@ function PureMultimodalInput({
             action: {
               label: "Delete",
               onClick: () => {
-                fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
-                  { method: "DELETE" }
-                );
+                fetch(withBasePath(`/api/chat?id=${chatId}`), {
+                  method: "DELETE",
+                });
                 router.push("/");
                 toast.success("Chat deleted");
               },
@@ -207,12 +206,9 @@ function PureMultimodalInput({
             action: {
               label: "Delete all",
               onClick: () => {
-                fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`,
-                  {
-                    method: "DELETE",
-                  }
-                );
+                fetch(withBasePath("/api/history"), {
+                  method: "DELETE",
+                });
                 router.push("/");
                 toast.success("All chats deleted");
               },
@@ -227,11 +223,7 @@ function PureMultimodalInput({
   );
 
   const submitForm = useCallback(() => {
-    window.history.pushState(
-      {},
-      "",
-      `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/chat/${chatId}`
-    );
+    window.history.pushState({}, "", withBasePath(`/chat/${chatId}`));
 
     sendMessage({
       parts: [
@@ -272,13 +264,10 @@ function PureMultimodalInput({
     formData.append("file", file);
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/files/upload`,
-        {
-          body: formData,
-          method: "POST",
-        }
-      );
+      const response = await fetch(withBasePath("/api/files/upload"), {
+        body: formData,
+        method: "POST",
+      });
 
       if (response.ok) {
         const data = await response.json();
@@ -645,7 +634,7 @@ function PureAttachmentsButton({
   selectedModelId: string;
 }) {
   const { data: modelsResponse } = useSWR(
-    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/models`,
+    withBasePath("/api/models"),
     (url: string) => fetch(url).then((r) => r.json()),
     { dedupingInterval: 3_600_000, revalidateOnFocus: false }
   );
@@ -792,7 +781,7 @@ function PureModelSelectorCompact({
 }) {
   const [open, setOpen] = useState(false);
   const { data: modelsData } = useSWR(
-    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/models`,
+    withBasePath("/api/models"),
     (url: string) => fetch(url).then((r) => r.json()),
     { dedupingInterval: 3_600_000, revalidateOnFocus: false }
   );

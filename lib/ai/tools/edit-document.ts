@@ -1,8 +1,9 @@
 import { tool, type UIMessageStreamWriter } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
-import { getDocumentById, saveDocument } from "@/lib/db/queries";
+import { saveDocument } from "@/lib/db/queries";
 import type { ChatMessage } from "@/lib/types";
+import { loadOwnedDocument } from "./documents";
 
 type EditDocumentProps = {
   session: Session;
@@ -14,15 +15,13 @@ export const editDocument = ({ session, dataStream }: EditDocumentProps) =>
     description:
       "Make a targeted edit to an existing artifact by finding and replacing an exact string. Preferred over updateDocument for small changes. The old_string must match exactly.",
     execute: async ({ id, old_string, new_string, replace_all }) => {
-      const document = await getDocumentById({ id });
+      const result = await loadOwnedDocument({ id, session });
 
-      if (!document) {
-        return { error: "Document not found" };
+      if (!result.ok) {
+        return { error: result.error };
       }
 
-      if (document.userId !== session.user?.id) {
-        return { error: "Forbidden" };
-      }
+      const { document } = result;
 
       if (!document.content) {
         return { error: "Document has no content" };

@@ -8,7 +8,7 @@ import { useCallback, useState } from "react";
 import { useSWRConfig } from "swr";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document } from "@/lib/db/schema";
-import { cn, getDocumentTimestampByIndex } from "@/lib/utils";
+import { cn, getDocumentTimestampByIndex, withBasePath } from "@/lib/utils";
 import { LoaderIcon } from "./icons";
 
 type VersionFooterProps = {
@@ -56,12 +56,14 @@ export const VersionFooter = ({
 
     try {
       await mutate(
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`,
+        withBasePath(`/api/document?id=${artifact.documentId}`),
         await fetch(
-          `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}&timestamp=${getDocumentTimestampByIndex(
-            documents,
-            currentVersionIndex
-          )}`,
+          withBasePath(
+            `/api/document?id=${artifact.documentId}&timestamp=${getDocumentTimestampByIndex(
+              documents,
+              currentVersionIndex
+            )}`
+          ),
           {
             method: "DELETE",
           }

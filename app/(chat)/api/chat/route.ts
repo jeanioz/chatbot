@@ -27,6 +27,12 @@ import { editDocument } from "@/lib/ai/tools/edit-document";
 import { getWeather } from "@/lib/ai/tools/get-weather";
 import { requestSuggestions } from "@/lib/ai/tools/request-suggestions";
 import { updateDocument } from "@/lib/ai/tools/update-document";
+import {
+  requireOwnership,
+  requireSearchParam,
+  requireSession,
+  withErrorHandling,
+} from "@/lib/api/route-helpers";
 import { isProductionEnvironment } from "@/lib/constants";
 import {
   createStreamId,
@@ -444,27 +450,15 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-
-  if (!id) {
-    return new ChatbotError("bad_request:api").toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:chat").toResponse();
-  }
+export const DELETE = withErrorHandling(async (request: Request) => {
+  const id = requireSearchParam(request, "id");
+  const session = await requireSession("chat");
 
   const chat = await getChatById({ id });
 
-  if (chat?.userId !== session.user.id) {
-    return new ChatbotError("forbidden:chat").toResponse();
-  }
+  requireOwnership({ ownerId: chat?.userId, session, surface: "chat" });
 
   const deletedChat = await deleteChatById({ id });
 
   return Response.json(deletedChat, { status: 200 });
-}
+});

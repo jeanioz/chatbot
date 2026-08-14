@@ -1,63 +1,34 @@
 import { parse, unparse } from "papaparse";
-import { toast } from "sonner";
 import { Artifact } from "@/components/chat/create-artifact";
-import {
-  CopyIcon,
-  LineChartIcon,
-  RedoIcon,
-  SparklesIcon,
-  UndoIcon,
-} from "@/components/chat/icons";
+import { LineChartIcon, SparklesIcon } from "@/components/chat/icons";
 import { SpreadsheetEditor } from "@/components/chat/sheet-editor";
+import {
+  copyToClipboardAction,
+  nextVersionAction,
+  previousVersionAction,
+} from "../common-actions";
+
+function toCleanedCsv(content: string) {
+  const parsed = parse<string[]>(content, { skipEmptyLines: true });
+
+  const nonEmptyRows = parsed.data.filter((row) =>
+    row.some((cell) => cell.trim() !== "")
+  );
+
+  return unparse(nonEmptyRows);
+}
 
 type Metadata = Record<string, never>;
 
 export const sheetArtifact = new Artifact<"sheet", Metadata>({
   actions: [
-    {
-      description: "View Previous version",
-      icon: <UndoIcon size={18} />,
-      isDisabled: ({ currentVersionIndex }) => {
-        if (currentVersionIndex === 0) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("prev");
-      },
-    },
-    {
-      description: "View Next version",
-      icon: <RedoIcon size={18} />,
-      isDisabled: ({ isCurrentVersion }) => {
-        if (isCurrentVersion) {
-          return true;
-        }
-
-        return false;
-      },
-      onClick: ({ handleVersionChange }) => {
-        handleVersionChange("next");
-      },
-    },
-    {
+    previousVersionAction(),
+    nextVersionAction(),
+    copyToClipboardAction({
       description: "Copy as .csv",
-      icon: <CopyIcon />,
-      onClick: ({ content }) => {
-        const parsed = parse<string[]>(content, { skipEmptyLines: true });
-
-        const nonEmptyRows = parsed.data.filter((row) =>
-          row.some((cell) => cell.trim() !== "")
-        );
-
-        const cleanedCsv = unparse(nonEmptyRows);
-
-        navigator.clipboard.writeText(cleanedCsv);
-        toast.success("Copied csv to clipboard!");
-      },
-    },
+      successMessage: "Copied csv to clipboard!",
+      transform: toCleanedCsv,
+    }),
   ],
   content: ({ content, currentVersionIndex, onSaveContent, status }) => (
     <SpreadsheetEditor

@@ -1,23 +1,14 @@
-import { auth } from "@/app/(auth)/auth";
+import {
+  requireOwnership,
+  requireSearchParam,
+  requireSession,
+  withErrorHandling,
+} from "@/lib/api/route-helpers";
 import { getSuggestionsByDocumentId } from "@/lib/db/queries";
-import { ChatbotError } from "@/lib/errors";
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const documentId = searchParams.get("documentId");
-
-  if (!documentId) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Parameter documentId is required."
-    ).toResponse();
-  }
-
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:suggestions").toResponse();
-  }
+export const GET = withErrorHandling(async (request: Request) => {
+  const documentId = requireSearchParam(request, "documentId");
+  const session = await requireSession("suggestions");
 
   const suggestions = await getSuggestionsByDocumentId({
     documentId,
@@ -29,9 +20,7 @@ export async function GET(request: Request) {
     return Response.json([], { status: 200 });
   }
 
-  if (suggestion.userId !== session.user.id) {
-    return new ChatbotError("forbidden:api").toResponse();
-  }
+  requireOwnership({ ownerId: suggestion.userId, session, surface: "api" });
 
   return Response.json(suggestions, { status: 200 });
-}
+});
