@@ -69,3 +69,11 @@ pnpm dev
 ```
 
 Your app template should now be running on [localhost:3000](http://localhost:3000).
+
+## Testing
+
+```bash
+pnpm test:unit          # Vitest unit tests (tests/unit)
+pnpm test:unit:coverage # Unit tests with a coverage report for lib/
+pnpm test               # Playwright end-to-end tests (requires a running app)
+```
